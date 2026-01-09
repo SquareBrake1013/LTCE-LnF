@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LTCE Lost & Found AI</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Babel for JSX transformation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Import Map to handle module imports -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "lucide-react": "https://esm.sh/lucide-react@0.263.1",
+            "firebase/app": "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js",
+            "firebase/auth": "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js",
+            "firebase/firestore": "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js",
+            "firebase/analytics": "https://www.gstatic.com/firebasejs/12.7.0/firebase-analytics.js"
+        }
+    }
+    </script>
+    
+    <style>
+        /* Essential resets */
+        body { margin: 0; padding: 0; background-color: #05050a; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- CONFIGURATION SECTION -->
+    <script>
+        // ---------------------------------------------------------
+        // FOR LOCAL USE: UPDATED WITH YOUR FIREBASE CONFIG
+        // ---------------------------------------------------------
+        const localFirebaseConfig = {
+            apiKey: "AIzaSyCZykKfuIfNRZzItgKtupCP2S3s9S8djlo",
+            authDomain: "ltce-lnf.firebaseapp.com",
+            projectId: "ltce-lnf",
+            storageBucket: "ltce-lnf.firebasestorage.app",
+            messagingSenderId: "28246841178",
+            appId: "1:28246841178:web:7662d76987a9def7930563",
+            measurementId: "G-GWCRBS9YW4"
+        };
+
+        // Logic to support both Canvas Environment and Local File
+        // 1. If we are in the Canvas environment, __firebase_config is already injected. We use it.
+        // 2. If we are running locally, __firebase_config is undefined. We use localFirebaseConfig.
+        if (typeof window.__firebase_config === 'undefined') {
+            window.__firebase_config = JSON.stringify(localFirebaseConfig);
+            window.__app_id = "ltce-lost-found-local";
+            window.__initial_auth_token = null;
+            console.log("Running in local mode with LTCE-LNF config.");
+        }
+    </script>
+
+    <!-- Main Application Code -->
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useRef } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { 
+          Search, 
+          Camera, 
+          MapPin, 
+          Bell, 
+          CheckCircle, 
+          XCircle, 
+          Menu, 
+          X, 
+          Upload, 
+          Smartphone, 
+          Watch, 
+          Briefcase, 
+          Umbrella, 
+          CreditCard,
+          User,
+          ArrowRight,
+          Eye,
+          Filter,
+          FileText,
+          Sparkles,
+          Zap,
+          LogIn,
+          LogOut,
+          MessageSquare,
+          Send,
+          Clock,
+          Star
+        } from 'lucide-react';
+        import { initializeApp } from "firebase/app";
+        import { getAnalytics } from "firebase/analytics";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, signInAnonymously, signInWithCustomToken } from "firebase/auth";
+        import { getFirestore, collection, addDoc, query, where, onSnapshot, serverTimestamp, doc, setDoc } from "firebase/firestore";
+
+        // --- Firebase Initialization ---
+        const firebaseConfig = JSON.parse(window.__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        // Initialize Analytics if needed (optional)
+        try {
+            const analytics = getAnalytics(app);
+        } catch (e) {
+            console.log("Analytics not supported in this environment");
+        }
+        
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const googleProvider = new GoogleAuthProvider();
+        const appId = typeof window.__app_id !== 'undefined' ? window.__app_id : 'default-app-id';
+
+        /**
+         * Custom CSS for Liquid Glass UI, Animations & Effects
+         */
+        const GlobalStyles = () => (
+          <style>{`
+            @keyframes drift {
+              0% { transform: translate(0px, 0px) rotate(0deg); }
+              33% { transform: translate(30px, -50px) rotate(10deg); }
+              66% { transform: translate(-20px, 20px) rotate(-5deg); }
+              100% { transform: translate(0px, 0px) rotate(0deg); }
+            }
+            @keyframes float-particle {
+              0% { transform: translateY(0px) translateX(0px); opacity: 0; }
+              10% { opacity: 0.5; }
+              90% { opacity: 0.5; }
+              100% { transform: translateY(-100vh) translateX(20px); opacity: 0; }
+            }
+            @keyframes shimmer {
+              0% { background-position: 200% center; }
+              100% { background-position: -200% center; }
+            }
+            @keyframes pulse-soft {
+              0%, 100% { transform: scale(1); opacity: 0.8; }
+              50% { transform: scale(1.05); opacity: 1; }
+            }
+            @keyframes gradient-xy {
+              0% { background-position: 0% 50%; }
+              50% { background-position: 100% 50%; }
+              100% { background-position: 0% 50%; }
+            }
+            @keyframes pop-in {
+              0% { opacity: 0; transform: scale(0.9) translateY(20px); }
+              100% { opacity: 1; transform: scale(1) translateY(0); }
+            }
+            
+            .liquid-bg-shape {
+              animation: drift 20s ease-in-out infinite;
+            }
+            
+            /* Advanced Liquid Glass */
+            .liquid-glass {
+              background: rgba(255, 255, 255, 0.02);
+              backdrop-filter: blur(20px);
+              -webkit-backdrop-filter: blur(20px);
+              border: 1px solid rgba(255, 255, 255, 0.05);
+              box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+              transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+              position: relative;
+              overflow: hidden;
+            }
+            
+            /* Interactive Hover Glow */
+            .liquid-glass::before {
+              content: '';
+              position: absolute;
+              top: 0; left: -100%;
+              width: 100%; height: 100%;
+              background: linear-gradient(
+                90deg, 
+                transparent, 
+                rgba(255, 255, 255, 0.05), 
+                transparent
+              );
+              transition: 0.5s;
+              pointer-events: none;
+            }
+            
+            .liquid-glass:hover::before {
+              left: 100%;
+              transition: 0.7s;
+            }
+
+            .liquid-glass:hover {
+              background: rgba(255, 255, 255, 0.05);
+              border-color: rgba(255, 255, 255, 0.2);
+              box-shadow: 0 15px 40px 0 rgba(99, 102, 241, 0.15);
+              transform: translateY(-5px) scale(1.01);
+            }
+
+            /* Pill Inputs */
+            .liquid-input {
+              background: rgba(0, 0, 0, 0.3);
+              border: 1px solid rgba(255, 255, 255, 0.1);
+              border-radius: 9999px;
+              color: white;
+              transition: all 0.3s ease;
+            }
+            .liquid-input:focus {
+              background: rgba(0, 0, 0, 0.5);
+              border-color: #818cf8;
+              box-shadow: 0 0 20px rgba(129, 140, 248, 0.2);
+              outline: none;
+              transform: scale(1.01);
+            }
+
+            /* Animated Button */
+            .liquid-button-primary {
+              background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
+              background-size: 200% auto;
+              border-radius: 9999px;
+              position: relative;
+              overflow: hidden;
+              transition: all 0.4s ease;
+              cursor: pointer;
+              animation: shimmer 5s infinite linear;
+            }
+            .liquid-button-primary:hover {
+              background-position: right center;
+              transform: translateY(-2px);
+              box-shadow: 0 10px 30px -10px rgba(139, 92, 246, 0.6);
+            }
+
+            .animate-gradient-text {
+              background-size: 200% 200%;
+              animation: gradient-xy 6s ease infinite;
+            }
+
+            .fade-in-up {
+              animation: fadeInUp 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+              opacity: 0;
+            }
+            @keyframes fadeInUp {
+              from { opacity: 0; transform: translateY(40px); }
+              to { opacity: 1; transform: translateY(0); }
+            }
+
+            /* Chat Scrollbar */
+            .chat-scroll::-webkit-scrollbar { width: 6px; }
+            .chat-scroll::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+            .chat-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
+            .chat-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+
+            /* Particle Animation */
+            .particle {
+              position: absolute;
+              background: white;
+              border-radius: 50%;
+              pointer-events: none;
+              animation: float-particle linear infinite;
+            }
+          `}</style>
+        );
+
+        const getRelativeDate = (daysAgo) => {
+          const date = new Date();
+          date.setDate(date.getDate() - daysAgo);
+          return date.toISOString().split('T')[0];
+        };
+
+        const LOCATIONS = ['Library', 'Cafeteria', 'Gym', 'Science Hall', 'Dorms', 'Student Center', 'Parking Lot A', 'Main Quad'];
+        const CATEGORIES = [ { name: 'Electronics', icon: Smartphone }, { name: 'Clothing', icon: Briefcase }, { name: 'Accessories', icon: Watch }, { name: 'Documents', icon: CreditCard }, { name: 'Other', icon: Umbrella } ];
+
+        // --- Specialized Components for Effects ---
+
+        const CursorGlow = () => {
+          const [pos, setPos] = useState({ x: 0, y: 0 });
+          useEffect(() => {
+            const handleMove = (e) => setPos({ x: e.clientX, y: e.clientY });
+            window.addEventListener('mousemove', handleMove);
+            return () => window.removeEventListener('mousemove', handleMove);
+          }, []);
+          
+          return (
+            <div 
+              className="fixed pointer-events-none z-[1] mix-blend-screen transition-transform duration-150 ease-out"
+              style={{ 
+                left: 0, 
+                top: 0, 
+                transform: `translate(${pos.x - 150}px, ${pos.y - 150}px)` 
+              }}
+            >
+              <div className="w-[300px] h-[300px] bg-indigo-500/15 rounded-full blur-[80px]" />
+            </div>
+          );
+        };
+
+        const BackgroundParticles = () => {
+          const particles = Array.from({ length: 20 }).map((_, i) => ({
+            id: i,
+            left: Math.random() * 100,
+            size: Math.random() * 4 + 1,
+            duration: Math.random() * 15 + 10,
+            delay: Math.random() * 5
+          }));
+
+          return (
+            <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+              {particles.map((p) => (
+                <div 
+                  key={p.id}
+                  className="particle"
+                  style={{
+                    left: `${p.left}%`,
+                    width: `${p.size}px`,
+                    height: `${p.size}px`,
+                    bottom: '-10px',
+                    opacity: 0,
+                    animationDuration: `${p.duration}s`,
+                    animationDelay: `${p.delay}s`
+                  }}
+                />
+              ))}
+            </div>
+          );
+        };
+
+        // --- Main App ---
+
+        function App() {
+          const [view, setView] = useState('home');
+          const [items, setItems] = useState([]); 
+          const [notification, setNotification] = useState(null);
+          const [selectedItem, setSelectedItem] = useState(null);
+          const [isMenuOpen, setIsMenuOpen] = useState(false);
+          const [activeChat, setActiveChat] = useState(null);
+          const [user, setUser] = useState(null);
+
+          const isGuest = !user || user.isAnonymous;
+
+          // Initial Auth Handling: Force Anonymous if not signed in
+          useEffect(() => {
+            const initAuth = async () => {
+              // If running in local file mode (no custom token), we might not have a user yet
+              // But if we are in the Canvas, we might have a token.
+              
+              if (!auth.currentUser) {
+                try {
+                   // Only try anonymous if we don't have a custom token pending
+                   if (typeof window.__initial_auth_token !== 'undefined' && window.__initial_auth_token) {
+                      await signInWithCustomToken(auth, window.__initial_auth_token);
+                   } else {
+                      await signInAnonymously(auth);
+                   }
+                } catch (err) {
+                  console.error("Auth failed", err);
+                }
+              }
+            };
+            initAuth();
+
+            const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+              setUser(currentUser);
+            });
+            return () => unsubscribe();
+          }, []);
+
+          // Fetch Items from Firestore
+          useEffect(() => {
+            // Only query if we have a user (even anon) to satisfy security rules
+            if (!user) return; 
+            
+            const q = collection(db, 'artifacts', appId, 'public', 'data', 'items');
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+              const fetchedItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+              // Sort locally to avoid complex index requirements in demo environment
+              fetchedItems.sort((a, b) => {
+                const dateA = new Date(a.createdAt?.seconds * 1000 || a.date);
+                const dateB = new Date(b.createdAt?.seconds * 1000 || b.date);
+                return dateB - dateA;
+              });
+              setItems(fetchedItems);
+            }, (error) => {
+              if (error.code !== 'permission-denied') {
+                console.error("Firestore read error:", error);
+              }
+            });
+            return () => unsubscribe();
+          }, [user]);
+
+          const showNotification = (message, type = 'success') => {
+            setNotification({ message, type });
+            setTimeout(() => setNotification(null), 3000);
+          };
+
+          const handleAddItem = async (newItem) => {
+            try {
+              await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'items'), {
+                ...newItem,
+                createdAt: serverTimestamp()
+              });
+              showNotification('Report submitted successfully!');
+              setView('dashboard');
+            } catch (error) {
+              console.error("Error adding item:", error);
+              showNotification("Failed to submit report. Please try again.", "error");
+            }
+          };
+
+          const handleLogin = async () => {
+            try {
+              await signInWithPopup(auth, googleProvider);
+              showNotification("Welcome back!", "success");
+            } catch (error) {
+              showNotification("Login failed. Please try again.", "error");
+            }
+          };
+
+          const handleLogout = async () => {
+            try {
+              await signOut(auth);
+              // Immediately sign in anonymously again so the app remains functional as Guest
+              await signInAnonymously(auth);
+              setView('home');
+              setActiveChat(null);
+              showNotification("Signed out successfully", "success");
+            } catch (error) {
+              showNotification("Error signing out", "error");
+            }
+          };
+
+          const handleProtectedAction = (targetView) => {
+            if (!isGuest) {
+              setView(targetView);
+            } else {
+              showNotification("Please sign in to access this feature", "error");
+              handleLogin();
+            }
+          };
+
+          const startChat = async (item) => {
+            if (isGuest) {
+              showNotification("Please sign in to contact the reporter", "error");
+              handleLogin();
+              return;
+            }
+            if (user.uid === item.user) {
+              showNotification("You cannot chat with yourself!", "error");
+              return;
+            }
+            setSelectedItem(item);
+            const chatDocId = `chat_${item.id}_${user.uid}`; 
+            setActiveChat({
+              id: chatDocId,
+              itemId: item.id,
+              reporterId: item.user,
+              inquirerId: user.uid,
+              itemTitle: item.title,
+              reporterName: item.reporterName || 'User'
+            });
+            setView('chat');
+          };
+
+          return (
+            <div className="min-h-screen bg-[#05050a] text-slate-200 font-sans selection:bg-indigo-500 selection:text-white relative overflow-x-hidden cursor-default">
+              <GlobalStyles />
+              <CursorGlow />
+              <BackgroundParticles />
+
+              {/* Abstract Background Shapes */}
+              <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none opacity-40">
+                <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] bg-indigo-900/40 rounded-full mix-blend-screen filter blur-[120px] liquid-bg-shape" style={{ animationDuration: '25s' }}></div>
+                <div className="absolute bottom-[-10%] right-[-10%] w-[60vw] h-[60vw] bg-purple-900/40 rounded-full mix-blend-screen filter blur-[120px] liquid-bg-shape" style={{ animationDelay: '2s', animationDuration: '30s' }}></div>
+                <div className="absolute top-[30%] left-[40%] w-[40vw] h-[40vw] bg-blue-900/30 rounded-full mix-blend-screen filter blur-[100px] liquid-bg-shape" style={{ animationDelay: '5s', animationDuration: '20s' }}></div>
+              </div>
+
+              {/* Navigation */}
+              <nav className="fixed top-6 left-0 right-0 z-50 flex justify-center px-4">
+                <div className="liquid-glass rounded-full px-6 py-3 flex justify-between items-center w-full max-w-5xl shadow-2xl backdrop-blur-xl bg-black/20 border border-white/10 transition-all hover:bg-black/30">
+                  <div className="flex items-center cursor-pointer group" onClick={() => setView('home')}>
+                    <div className="bg-gradient-to-tr from-indigo-500 to-purple-600 p-2 rounded-full mr-3 shadow-[0_0_20px_rgba(99,102,241,0.6)] group-hover:shadow-[0_0_30px_rgba(99,102,241,0.8)] transition-shadow duration-500">
+                      <Zap className="h-5 w-5 text-white fill-white animate-pulse" />
+                    </div>
+                    <span className="font-bold text-lg tracking-tight text-white group-hover:text-indigo-300 transition-colors hidden sm:block">LTCE's Lost & Found AI</span>
+                    <span className="font-bold text-lg tracking-tight text-white group-hover:text-indigo-300 transition-colors sm:hidden">LTCE L&F</span>
+                  </div>
+
+                  <div className="hidden md:flex items-center space-x-2">
+                    {['home', 'report', 'dashboard', 'inbox'].map((navItem) => (
+                      <button 
+                        key={navItem}
+                        onClick={() => navItem === 'inbox' ? handleProtectedAction('inbox') : setView(navItem)} 
+                        className={`px-5 py-2 rounded-full text-sm font-medium transition-all duration-300 capitalize ${
+                          view === navItem 
+                            ? 'bg-white/10 text-white shadow-[inset_0_0_10px_rgba(255,255,255,0.1)] border border-white/20' 
+                            : 'text-slate-400 hover:text-white hover:bg-white/5 hover:shadow-lg hover:scale-105'
+                        }`}
+                      >
+                        {navItem}
+                      </button>
+                    ))}
+                    
+                    <div className="pl-4 ml-2 border-l border-white/10 flex items-center gap-3">
+                      {!isGuest ? (
+                         <>
+                           <div className="flex items-center gap-3 pr-2 group cursor-pointer">
+                             {user.photoURL ? (
+                               <img src={user.photoURL} alt="Profile" className="w-8 h-8 rounded-full border border-indigo-500/50 group-hover:border-indigo-400 transition-colors" />
+                             ) : (
+                               <div className="w-8 h-8 rounded-full bg-indigo-500/20 flex items-center justify-center border border-indigo-500/50 group-hover:border-indigo-400">
+                                 <User className="w-4 h-4 text-indigo-300" />
+                               </div>
+                             )}
+                             <span className="text-xs font-bold text-slate-300 hidden lg:block group-hover:text-white transition-colors">
+                               {user.displayName ? user.displayName.split(' ')[0] : 'User'}
+                             </span>
+                           </div>
+                           <button onClick={handleLogout} className="p-2 rounded-full hover:bg-white/10 text-slate-400 hover:text-red-400 transition-colors hover:rotate-12 transform" title="Sign Out">
+                             <LogOut className="h-5 w-5" />
+                           </button>
+                         </>
+                      ) : (
+                        <button 
+                          onClick={handleLogin}
+                          className="flex items-center gap-2 px-5 py-2 rounded-full bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600 hover:text-white hover:border-transparent transition-all text-sm font-bold shadow-lg hover:shadow-indigo-500/30 active:scale-95"
+                        >
+                          <LogIn className="w-4 h-4" /> Sign In
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center md:hidden">
+                    <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="p-2 rounded-full text-slate-300 hover:bg-white/10 hover:text-white transition-colors">
+                      {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Mobile Dropdown */}
+                {isMenuOpen && (
+                   <div className="absolute top-20 w-full px-4 z-40 md:hidden fade-in-up">
+                      <div className="liquid-glass rounded-[2rem] p-4 flex flex-col space-y-2 bg-black/80 backdrop-blur-xl">
+                        {['home', 'report', 'dashboard'].map(item => (
+                          <button key={item} onClick={() => { setView(item); setIsMenuOpen(false); }} className="p-4 rounded-[1.5rem] bg-white/5 text-center text-white font-medium hover:bg-white/10 capitalize">{item}</button>
+                        ))}
+                        <button onClick={() => { handleProtectedAction('inbox'); setIsMenuOpen(false); }} className="p-4 rounded-[1.5rem] bg-white/5 text-center text-white font-medium hover:bg-white/10">Inbox</button>
+                        <div className="border-t border-white/10 my-2 pt-2">
+                           {!isGuest ? (
+                             <button onClick={() => { handleLogout(); setIsMenuOpen(false); }} className="w-full p-4 rounded-[1.5rem] bg-red-500/10 text-center text-red-300 font-bold border border-red-500/20 hover:bg-red-500/20">Sign Out</button>
+                           ) : (
+                             <button onClick={() => { handleLogin(); setIsMenuOpen(false); }} className="w-full p-4 rounded-[1.5rem] bg-indigo-500/10 text-center text-indigo-300 font-bold border border-indigo-500/20 hover:bg-indigo-500/20">Sign In with Google</button>
+                           )}
+                        </div>
+                      </div>
+                   </div>
+                )}
+              </nav>
+
+              {/* Main Content */}
+              <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-32 min-h-screen flex flex-col justify-center">
+                {notification && (
+                  <div className={`fixed bottom-10 left-1/2 transform -translate-x-1/2 z-50 px-8 py-4 rounded-full shadow-[0_0_30px_rgba(0,0,0,0.5)] flex items-center border backdrop-blur-md animate-bounce ${
+                    notification.type === 'success' ? 'bg-green-500/20 text-green-200 border-green-500/30' : 'bg-red-500/20 text-red-200 border-red-500/30'
+                  }`}>
+                    {notification.type === 'success' ? <CheckCircle className="mr-3 h-5 w-5" /> : <XCircle className="mr-3 h-5 w-5" />}
+                    <span className="font-bold tracking-wide">{notification.message}</span>
+                  </div>
+                )}
+                
+                {view === 'home' && <Home setView={setView} items={items} />}
+                {view === 'report' && <ReportForm setView={setView} handleAddItem={handleAddItem} showNotification={showNotification} items={items} user={user} handleLogin={handleLogin} isGuest={isGuest} />}
+                {view === 'dashboard' && <StudentDashboard items={items} setView={setView} setSelectedItem={setSelectedItem} user={user} handleLogin={handleLogin} isGuest={isGuest} />}
+                {view === 'details' && <ItemDetails item={selectedItem} setView={setView} startChat={startChat} />}
+                {view === 'inbox' && <Inbox user={user} setActiveChat={setActiveChat} setView={setView} />}
+                {view === 'chat' && <ChatSession activeChat={activeChat} user={user} setView={setView} />}
+              </main>
+
+              <footer className="relative z-10 py-8 text-center border-t border-white/5 bg-black/20 backdrop-blur-lg">
+                <p className="text-slate-600 text-xs tracking-widest uppercase opacity-60 hover:opacity-100 transition-opacity mb-2">
+                  Lost and Found AI, LTCE &middot; 2025
+                </p>
+                <p className="text-slate-700 text-[10px] tracking-widest uppercase opacity-50 hover:opacity-80 transition-opacity">
+                  Developed by CampusSolutions
+                </p>
+              </footer>
+            </div>
+          );
+        }
+
+        function Home({ setView, items }) {
+          const [textIndex, setTextIndex] = useState(0);
+          const [isVisible, setIsVisible] = useState(true);
+
+          // Live Feed Logic: Filter active items (not Resolved)
+          const liveItems = items.filter(i => i.status !== 'Resolved').slice(0, 5);
+
+          const getItemStyle = (item) => {
+             if (item.status === 'Matched') return { bg: 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400', label: 'MATCH' };
+             if (item.type === 'lost') return { bg: 'bg-red-500/10 border-red-500/20 text-red-400', label: 'LOST' };
+             return { bg: 'bg-green-500/10 border-green-500/20 text-green-400', label: 'FOUND' };
+          };
+
+          useEffect(() => {
+            const interval = setInterval(() => {
+              setIsVisible(false);
+              setTimeout(() => {
+                setTextIndex((prev) => (prev + 1) % 4);
+                setIsVisible(true);
+              }, 500); // 500ms fade out/transition time
+            }, 4000); // 4s display time per message
+
+            return () => clearInterval(interval);
+          }, []);
+
+          const content = [
+            {
+              icon: <Search className="w-16 h-16 text-indigo-400 mx-auto mb-6 animate-bounce drop-shadow-[0_0_15px_rgba(99,102,241,0.5)]" />,
+              text: (
+                <h1 className="text-6xl md:text-8xl font-black tracking-tighter leading-[0.9] drop-shadow-2xl">
+                  <span className="block bg-clip-text text-transparent bg-gradient-to-b from-white via-white to-white/50">LOST IT?</span>
+                  <span className="block bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 via-purple-400 to-indigo-400 animate-gradient-text">FIND IT.</span>
+                </h1>
+              )
+            },
+            {
+              icon: <div className="flex justify-center gap-4 mb-6">
+                      <User className="w-12 h-12 text-blue-400 animate-[bounce_1s_infinite]" />
+                      <CheckCircle className="w-12 h-12 text-green-400 animate-[bounce_1s_infinite] delay-150" />
+                    </div>,
+              text: (
+                <h1 className="text-3xl md:text-5xl font-bold text-slate-200 leading-tight">
+                  Solving problem of lost things,<br/>who got it? <span className="text-indigo-400 font-black text-5xl md:text-7xl block mt-2 animate-pulse drop-shadow-[0_0_10px_rgba(99,102,241,0.5)]">WE</span>
+                </h1>
+              )
+            },
+            {
+              icon: <Zap className="w-20 h-20 text-indigo-500 mx-auto mb-6 animate-[spin_4s_linear_infinite] drop-shadow-[0_0_25px_rgba(99,102,241,0.8)]" />,
+              text: (
+                <h1 className="text-7xl md:text-9xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-tr from-indigo-400 via-purple-400 to-pink-400 animate-gradient-text drop-shadow-[0_0_30px_rgba(168,85,247,0.4)]">
+                  LTCE L&F
+                </h1>
+              )
+            },
+            {
+              icon: <div className="relative mx-auto mb-6 w-16 h-16 flex items-center justify-center">
+                      <div className="absolute inset-0 bg-indigo-500/20 rounded-full animate-ping"></div>
+                      <Sparkles className="relative w-12 h-12 text-yellow-300 animate-pulse drop-shadow-[0_0_15px_rgba(253,224,71,0.6)]" />
+                    </div>,
+              text: (
+                <h1 className="text-4xl md:text-6xl font-extrabold text-white tracking-tight leading-tight">
+                  LTCE's Own <br/>
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 to-purple-300 drop-shadow-lg">Lost and Found WebApp</span>
+                </h1>
+              )
+            }
+          ];
+
+          const currentItem = content[textIndex];
+
+          return (
+            <div className="space-y-20 fade-in-up">
+              <div className="text-center relative min-h-[450px] flex flex-col justify-center">
+                
+                {/* Version Pill */}
+                <div className="mb-12 flex justify-center">
+                   <div className="inline-flex items-center px-4 py-2 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-bold tracking-widest shadow-[0_0_20px_rgba(99,102,241,0.2)] animate-pulse">
+                     <Sparkles className="w-3 h-3 mr-2 text-indigo-400" /> AI MATCHING V 0.26
+                   </div>
+                </div>
+
+                {/* Dynamic Morphing Text Container */}
+                <div className={`transition-all duration-500 ease-in-out transform ${isVisible ? 'opacity-100 blur-0 scale-100 translate-y-0' : 'opacity-0 blur-md scale-95 translate-y-8'}`}>
+                  {currentItem.icon}
+                  {currentItem.text}
+                </div>
+                
+                <div className="flex flex-col sm:flex-row justify-center gap-6 mt-12">
+                  <button 
+                    onClick={() => setView('report')}
+                    className="group liquid-button-primary px-10 py-5 text-white font-bold text-lg shadow-[0_0_40px_rgba(99,102,241,0.4)] hover:shadow-[0_0_60px_rgba(99,102,241,0.6)] transform hover:-translate-y-2 transition-all duration-300"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Search className="h-5 w-5 group-hover:scale-110 transition-transform" /> I Lost Something
+                    </span>
+                  </button>
+                  
+                  <button 
+                    onClick={() => setView('report')}
+                    className="group px-10 py-5 rounded-full border border-white/20 bg-white/5 text-white font-bold text-lg hover:bg-white/10 hover:border-white/40 transition-all backdrop-blur-md flex items-center justify-center gap-3 hover:-translate-y-2 hover:shadow-lg"
+                  >
+                    <Camera className="h-5 w-5 text-indigo-400 group-hover:scale-110 transition-transform" /> I Found Something
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-3 gap-6">
+                {[
+                  { icon: FileText, title: 'Upload', desc: 'Snap & upload details.', delay: '0s' },
+                  { icon: Zap, title: 'Scan', desc: 'AI scans visual features.', delay: '0.2s' },
+                  { icon: Bell, title: 'Match', desc: 'Instant notifications.', delay: '0.4s' }
+                ].map((step, idx) => (
+                  <div key={idx} className="liquid-glass rounded-[2.5rem] p-8 text-center transition-all duration-500 hover:scale-105 group border-white/5 fade-in-up" style={{ animationDelay: step.delay }}>
+                    <div className="inline-flex items-center justify-center h-16 w-16 rounded-full bg-indigo-500/10 text-indigo-400 mb-6 group-hover:scale-110 group-hover:bg-indigo-500 group-hover:text-white transition-all duration-500 shadow-[0_0_20px_rgba(99,102,241,0.1)] group-hover:shadow-[0_0_30px_rgba(99,102,241,0.5)]">
+                      <step.icon className="h-8 w-8" />
+                    </div>
+                    <h3 className="text-2xl font-bold text-white mb-2">{step.title}</h3>
+                    <p className="text-slate-400 font-medium">{step.desc}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Interactive Live Feed */}
+              <div className="liquid-glass rounded-[3rem] p-2 border-white/10 fade-in-up" style={{ animationDelay: '0.6s' }}>
+                <div className="bg-black/40 rounded-[2.5rem] p-8 hover:bg-black/50 transition-colors">
+                  <div className="flex justify-between items-center mb-6 px-4">
+                    <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center">
+                      <div className="w-2 h-2 rounded-full bg-green-500 mr-3 animate-pulse shadow-[0_0_10px_#22c55e]"></div>
+                      Live Feed
+                    </h2>
+                  </div>
+                  <div className="grid gap-3">
+                    {liveItems.length > 0 ? (
+                      liveItems.map((item, i) => {
+                        const style = getItemStyle(item);
+                        return (
+                          <div key={item.id} className="flex items-center justify-between p-4 rounded-full bg-white/5 hover:bg-white/10 transition-colors border border-white/5 group cursor-default">
+                            <div className="flex items-center gap-4">
+                              <span className={`text-[10px] font-black px-3 py-1 rounded-full border shadow-sm group-hover:scale-105 transition-transform uppercase ${style.bg}`}>
+                                {style.label}
+                              </span>
+                              <span className="font-bold text-slate-200 group-hover:text-white transition-colors">{item.title}</span>
+                              <span className="text-xs text-slate-500 hidden sm:inline-block">@ {item.location}</span>
+                            </div>
+                            <span className="text-xs font-mono text-slate-600 group-hover:text-slate-400">{item.date}</span>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="text-center py-8 text-slate-500 font-medium border-2 border-dashed border-white/5 rounded-2xl">
+                        <p>Nothing to show here.</p>
+                        <span className="text-xs opacity-50">All active items resolved or none reported yet.</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        function ReportForm({ setView, handleAddItem, showNotification, items, user, handleLogin, isGuest }) {
+          const [step, setStep] = useState(1);
+          const [loading, setLoading] = useState(false);
+          const [potentialMatches, setPotentialMatches] = useState([]);
+          const [formData, setFormData] = useState({
+            type: 'lost',
+            category: 'Electronics',
+            customCategory: '',
+            title: '',
+            reporterName: user?.displayName || '',
+            location: LOCATIONS[0],
+            description: '',
+            date: new Date().toISOString().split('T')[0],
+            image: null,
+            preview: null
+          });
+
+          useEffect(() => {
+            if (user?.displayName && !formData.reporterName) {
+              setFormData(prev => ({ ...prev, reporterName: user.displayName }));
+            }
+          }, [user]);
+
+          const handleImageUpload = (e) => {
+            const file = e.target.files[0];
+            if (file) {
+              const reader = new FileReader();
+              reader.onloadend = () => setFormData({ ...formData, image: file, preview: reader.result });
+              reader.readAsDataURL(file);
+            }
+          };
+
+          const handleAnalyze = () => {
+            if (!formData.title) return showNotification('Please complete required fields', 'error');
+            if (formData.type === 'found' && !formData.preview) return showNotification('Photo required for found items', 'error');
+
+            setLoading(true);
+            setTimeout(() => {
+              setLoading(false);
+              const searchCat = formData.category === 'Other' ? formData.customCategory : formData.category;
+              const matches = items.filter(i => 
+                (i.category === searchCat || i.category === 'Other') && 
+                (i.type !== formData.type) && 
+                (i.status === 'Open')
+              );
+              setPotentialMatches(matches);
+              setStep(2);
+            }, 2000);
+          };
+
+          const handleSubmit = () => {
+            if (isGuest) {
+              showNotification("Please sign in to submit your report", "error");
+              handleLogin();
+              return;
+            }
+            if (!formData.reporterName) setFormData(prev => ({ ...prev, reporterName: user.displayName || 'Anonymous' }));
+
+            handleAddItem({
+              ...formData,
+              category: formData.category === 'Other' ? formData.customCategory : formData.category,
+              image: formData.preview || 'https://images.unsplash.com/photo-1557683311-eac922347aa1?auto=format&fit=crop&q=80&w=400',
+              status: 'Open',
+              user: user.uid
+            });
+          };
+
+          if (loading) {
+            return (
+              <div className="flex flex-col items-center justify-center min-h-[50vh] fade-in-up">
+                <div className="relative w-32 h-32">
+                  <div className="absolute inset-0 rounded-full border-4 border-indigo-500/30"></div>
+                  <div className="absolute inset-0 rounded-full border-4 border-t-indigo-500 animate-spin"></div>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Sparkles className="w-8 h-8 text-indigo-400 animate-pulse" />
+                  </div>
+                </div>
+                <h3 className="text-4xl font-black text-white mt-8 mb-2 tracking-tight">ANALYZING</h3>
+                <p className="text-indigo-400 font-mono text-sm animate-pulse">Running Neural Matching v2.0...</p>
+              </div>
+            );
+          }
+
+          if (step === 2) {
+            return (
+              <div className="max-w-4xl mx-auto fade-in-up">
+                <div className="mb-12 text-center">
+                  <h2 className="text-4xl font-bold text-white mb-2">Results Ready</h2>
+                  <div className="inline-block px-4 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-sm font-medium border border-indigo-500/30 animate-pulse">
+                    {potentialMatches.length} Matches Found
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-8">
+                  <div className="liquid-glass rounded-[2.5rem] p-8 border-white/10 hover:shadow-[0_0_30px_rgba(99,102,241,0.15)]">
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4 block">Your Report</span>
+                    {formData.preview ? (
+                      <img src={formData.preview} className="w-full h-56 object-cover rounded-[2rem] mb-6 shadow-xl border border-white/10 hover:scale-105 transition-transform duration-500" alt="Preview" />
+                    ) : (
+                      <div className="w-full h-56 bg-black/40 rounded-[2rem] mb-6 flex items-center justify-center border border-white/5">
+                        <Camera className="h-10 w-10 text-slate-600" />
+                      </div>
+                    )}
+                    <h3 className="text-2xl font-bold text-white mb-1">{formData.title}</h3>
+                    <p className="text-slate-400 text-sm">{formData.location} • {formData.date}</p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-widest px-4">Similar Items</span>
+                    {potentialMatches.length > 0 ? potentialMatches.map((match, i) => (
+                      <div key={match.id} className="liquid-glass p-4 rounded-[2rem] flex items-center gap-4 hover:bg-white/10 transition-all cursor-pointer group fade-in-up" style={{ animationDelay: `${i * 0.1}s` }}>
+                        <img src={match.image} className="w-20 h-20 rounded-[1.5rem] object-cover bg-black/50 border border-white/10 group-hover:scale-110 transition-transform duration-300" alt="" />
+                        <div className="flex-1">
+                          <div className="flex justify-between items-center mb-1">
+                            <h4 className="font-bold text-white group-hover:text-indigo-400 transition-colors">{match.title}</h4>
+                            <span className="text-[10px] font-black bg-indigo-500 text-white px-2 py-0.5 rounded-full shadow-lg">98%</span>
+                          </div>
+                          <p className="text-xs text-slate-400 mb-2 line-clamp-1">{match.description}</p>
+                          <button className="text-xs font-bold text-indigo-400 flex items-center group-hover:translate-x-2 transition-transform">
+                            Review Match <ArrowRight className="w-3 h-3 ml-1" />
+                          </button>
+                        </div>
+                      </div>
+                    )) : (
+                      <div className="liquid-glass p-8 rounded-[2rem] text-center border-dashed border-2 border-white/10">
+                        <p className="text-slate-500">No close matches yet.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-12 flex justify-center gap-4">
+                  <button onClick={() => setStep(1)} className="px-8 py-4 rounded-full text-slate-400 hover:text-white hover:bg-white/5 transition-all">Back to Edit</button>
+                  <button onClick={handleSubmit} className="liquid-button-primary px-12 py-4 text-white font-bold text-lg shadow-[0_0_20px_rgba(99,102,241,0.4)] hover:shadow-[0_0_40px_rgba(99,102,241,0.6)]">
+                    {user && !user.isAnonymous ? 'Submit Report' : 'Sign In & Submit'}
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="max-w-2xl mx-auto liquid-glass rounded-[3rem] p-2 fade-in-up">
+              <div className="bg-black/40 rounded-[2.5rem] p-8 md:p-12">
+                <h2 className="text-3xl font-bold text-white mb-8 text-center flex justify-center items-center gap-3">
+                   <div className="p-2 rounded-full bg-indigo-500/20 text-indigo-400 shadow-[0_0_15px_rgba(99,102,241,0.3)]"><FileText className="w-6 h-6"/></div>
+                   Submit Report
+                </h2>
+                
+                <div className="space-y-8">
+                  <div className="grid grid-cols-2 gap-4 p-1 bg-black/50 rounded-full border border-white/10">
+                    {['lost', 'found'].map(type => (
+                      <button
+                        key={type}
+                        onClick={() => setFormData({...formData, type})}
+                        className={`py-3 rounded-full text-sm font-bold capitalize transition-all duration-300 relative overflow-hidden ${
+                          formData.type === type ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'
+                        }`}
+                      >
+                        <span className="relative z-10">I {type} it</span>
+                        {formData.type === type && <div className="absolute inset-0 bg-white/20 animate-pulse"></div>}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-6">
+                     <input 
+                       type="text" 
+                       placeholder="Your Full Name"
+                       value={formData.reporterName}
+                       onChange={e => setFormData({...formData, reporterName: e.target.value})}
+                       className="w-full px-6 py-4 liquid-input hover:border-indigo-500/50"
+                     />
+                     
+                     <div className={`relative border-2 border-dashed rounded-[2rem] p-8 text-center transition-all group overflow-hidden ${
+                       formData.type === 'found' && !formData.preview ? 'border-red-500/50 bg-red-500/5' : 'border-white/10 hover:border-indigo-500/50 hover:bg-white/5'
+                     }`}>
+                       <input type="file" accept="image/*" onChange={handleImageUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                       {formData.preview ? (
+                         <img src={formData.preview} className="h-48 w-full object-contain rounded-xl group-hover:scale-105 transition-transform duration-500" alt="Preview" />
+                       ) : (
+                         <div className="flex flex-col items-center group-hover:scale-110 transition-transform duration-300">
+                           <Upload className="h-8 w-8 text-slate-500 mb-2 group-hover:text-indigo-400" />
+                           <p className="text-sm text-slate-400">Upload Photo</p>
+                         </div>
+                       )}
+                     </div>
+
+                     {/* Rest of inputs... */}
+                     <div className="grid md:grid-cols-2 gap-4">
+                        <input 
+                          type="text" 
+                          placeholder="Item Name (e.g. iPhone 13)"
+                          value={formData.title}
+                          onChange={e => setFormData({...formData, title: e.target.value})}
+                          className="w-full px-6 py-4 liquid-input hover:border-indigo-500/50"
+                        />
+                        <div className="relative group">
+                          <select 
+                            value={formData.category} 
+                            onChange={e => setFormData({...formData, category: e.target.value})}
+                            className="w-full px-6 py-4 liquid-input appearance-none cursor-pointer hover:border-indigo-500/50"
+                          >
+                            {CATEGORIES.map(c => <option key={c.name} value={c.name} className="bg-slate-900">{c.name}</option>)}
+                          </select>
+                          <div className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none group-hover:text-white transition-colors">▼</div>
+                        </div>
+                     </div>
+
+                     <div className="grid md:grid-cols-2 gap-4">
+                        <div className="relative group">
+                          <select 
+                            value={formData.location} 
+                            onChange={e => setFormData({...formData, location: e.target.value})}
+                            className="w-full px-6 py-4 liquid-input appearance-none cursor-pointer hover:border-indigo-500/50"
+                          >
+                            {LOCATIONS.map(l => <option key={l} value={l} className="bg-slate-900">{l}</option>)}
+                          </select>
+                          <div className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none group-hover:text-white transition-colors">▼</div>
+                        </div>
+                        <input 
+                          type="date"
+                          value={formData.date}
+                          onChange={e => setFormData({...formData, date: e.target.value})}
+                          className="w-full px-6 py-4 liquid-input hover:border-indigo-500/50" 
+                        />
+                     </div>
+
+                     <textarea 
+                       rows="3" 
+                       placeholder="Distinctive features..."
+                       value={formData.description}
+                       onChange={e => setFormData({...formData, description: e.target.value})}
+                       className="w-full px-6 py-4 liquid-input rounded-[2rem] resize-none hover:border-indigo-500/50"
+                     ></textarea>
+                  </div>
+
+                  <div className="flex justify-between items-center pt-4">
+                     <button onClick={() => setView('home')} className="text-slate-500 hover:text-white px-4 hover:-translate-x-1 transition-transform">Cancel</button>
+                     <button onClick={handleAnalyze} className="liquid-button-primary px-10 py-4 text-white font-bold shadow-lg hover:shadow-indigo-500/30">
+                        Next Step <ArrowRight className="inline-block ml-2 h-4 w-4" />
+                     </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        function StudentDashboard({ items, setView, setSelectedItem, user, handleLogin, isGuest }) {
+          const [filter, setFilter] = useState('all');
+          const userSpecificItems = user ? items.filter(item => item.user === user.uid) : [];
+          const filtered = userSpecificItems.filter(i => filter === 'all' || i.type === filter);
+
+          return (
+            <div className="fade-in-up space-y-8">
+              <div className="flex flex-col md:flex-row justify-between items-end gap-4">
+                <div>
+                  <h1 className="text-5xl font-black text-white mb-2 tracking-tight">DASHBOARD</h1>
+                  <p className="text-slate-400 font-medium">
+                     {!isGuest ? `Welcome, ${user.displayName?.split(' ')[0]}. Here are your reports.` : 'Welcome Guest. Sign in to view your reports.'}
+                  </p>
+                </div>
+                {!isGuest && (
+                  <div className="bg-white/5 p-1 rounded-full border border-white/10 flex shadow-inner">
+                    {['all', 'lost', 'found'].map(f => (
+                      <button
+                        key={f}
+                        onClick={() => setFilter(f)}
+                        className={`px-6 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${
+                          filter === f ? 'bg-indigo-600 text-white shadow-lg scale-105' : 'text-slate-500 hover:text-white'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {isGuest ? (
+                  <div className="col-span-full py-24 text-center border-2 border-dashed border-white/10 rounded-[3rem] liquid-glass hover:bg-white/5 transition-colors">
+                     <div className="flex flex-col items-center justify-center">
+                        <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(255,255,255,0.05)]">
+                          <User className="w-10 h-10 text-slate-400" />
+                        </div>
+                        <h3 className="text-3xl font-bold text-white mb-4">Guest Access</h3>
+                        <p className="text-slate-400 max-w-md mx-auto mb-8 text-lg">
+                          Sign in to view your submission history, matches, and manage your reports.
+                        </p>
+                        <button 
+                          onClick={handleLogin}
+                          className="px-10 py-4 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-500 transition-all shadow-[0_0_20px_rgba(99,102,241,0.4)] hover:shadow-[0_0_40px_rgba(99,102,241,0.6)] flex items-center gap-3 hover:-translate-y-1"
+                        >
+                          <LogIn className="w-5 h-5" /> Sign In with Google
+                        </button>
+                     </div>
+                  </div>
+                ) : (
+                  <>
+                    {filtered.map((item, i) => (
+                      <div 
+                        key={item.id} 
+                        onClick={() => { setSelectedItem(item); setView('details'); }}
+                        className="group liquid-glass rounded-[2.5rem] p-4 cursor-pointer hover:-translate-y-2 transition-transform duration-500 border-white/5 hover:border-indigo-500/30 fade-in-up"
+                        style={{ animationDelay: `${i * 0.1}s` }}
+                      >
+                        <div className="relative h-56 rounded-[2rem] overflow-hidden mb-4 shadow-lg">
+                          <img src={item.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" alt="" />
+                          <div className="absolute top-4 left-4">
+                             <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest backdrop-blur-md shadow-lg ${
+                               item.type === 'lost' ? 'bg-red-500/80 text-white' : 'bg-green-500/80 text-white'
+                             }`}>{item.type}</span>
+                          </div>
+                        </div>
+                        <div className="px-2 pb-2">
+                           <div className="flex justify-between items-start mb-2">
+                             <h3 className="text-xl font-bold text-white group-hover:text-indigo-400 transition-colors">{item.title}</h3>
+                             <span className="text-xs font-mono text-slate-500">{item.date}</span>
+                           </div>
+                           <p className="text-sm text-slate-400 line-clamp-2 mb-4">{item.description}</p>
+                           <div className="flex items-center justify-between pt-4 border-t border-white/5">
+                             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{item.status}</span>
+                             <ArrowRight className="w-4 h-4 text-white -rotate-45 group-hover:rotate-0 transition-transform duration-300 group-hover:text-indigo-400" />
+                           </div>
+                        </div>
+                      </div>
+                    ))}
+                    {filtered.length === 0 && (
+                       <div className="col-span-full py-24 text-center border-2 border-dashed border-white/10 rounded-[3rem] liquid-glass">
+                         <p className="text-slate-500 font-bold mb-4">
+                           {userSpecificItems.length === 0 
+                             ? "You haven't reported any items yet." 
+                             : "No items match the current filter."}
+                         </p>
+                         <button onClick={() => setView('report')} className="text-indigo-400 font-bold text-sm hover:text-indigo-300 hover:underline transition-colors">Submit a new report</button>
+                       </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        function Inbox({ user, setActiveChat, setView }) {
+          const [chats, setChats] = useState([]);
+          const [loading, setLoading] = useState(true);
+
+          useEffect(() => {
+            if (!user) return;
+            const q = collection(db, 'artifacts', appId, 'public', 'data', 'chats');
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+              const allChats = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+              const myChats = allChats.filter(c => c.participants && c.participants.includes(user.uid));
+              myChats.sort((a, b) => (b.lastUpdated?.seconds || 0) - (a.lastUpdated?.seconds || 0));
+              setChats(myChats);
+              setLoading(false);
+            });
+            return () => unsubscribe();
+          }, [user]);
+
+          const openChat = (chat) => { setActiveChat(chat); setView('chat'); };
+
+          return (
+            <div className="max-w-3xl mx-auto fade-in-up">
+              <h1 className="text-4xl font-black text-white mb-8 tracking-tight flex items-center gap-3">
+                <MessageSquare className="w-8 h-8 text-indigo-400" /> Inbox
+              </h1>
+
+              <div className="space-y-4">
+                {loading ? (
+                  <div className="text-center text-slate-500 py-10">Loading messages...</div>
+                ) : chats.length === 0 ? (
+                  <div className="liquid-glass p-12 rounded-[2rem] text-center border-dashed border-2 border-white/10">
+                    <MessageSquare className="w-12 h-12 text-slate-600 mx-auto mb-4" />
+                    <p className="text-slate-500 font-bold mb-2">No active conversations.</p>
+                    <p className="text-xs text-slate-600">Contact a reporter from an item page to start chatting.</p>
+                  </div>
+                ) : (
+                  chats.map((chat, i) => (
+                    <div 
+                      key={chat.id} 
+                      onClick={() => openChat(chat)}
+                      className="liquid-glass p-6 rounded-[2rem] cursor-pointer hover:bg-white/10 transition-all group flex items-center justify-between fade-in-up"
+                      style={{ animationDelay: `${i * 0.1}s` }}
+                    >
+                      <div className="flex items-center gap-5">
+                        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-[0_0_20px_rgba(99,102,241,0.3)]">
+                          {chat.itemTitle ? chat.itemTitle.charAt(0) : '?'}
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-white text-lg group-hover:text-indigo-300 transition-colors">{chat.itemTitle || 'Unknown Item'}</h3>
+                          <p className="text-sm text-slate-400 line-clamp-1 flex items-center gap-2">
+                            {chat.lastMessage ? <span className="text-slate-300">{chat.lastMessage}</span> : <span className="italic opacity-50">No messages yet</span>}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-xs text-slate-500 block mb-2 font-mono">
+                           {chat.lastUpdated ? new Date(chat.lastUpdated.seconds * 1000).toLocaleDateString() : ''}
+                        </span>
+                        <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-indigo-600 transition-colors ml-auto">
+                          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-white" />
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        function ChatSession({ activeChat, user, setView }) {
+          const [messages, setMessages] = useState([]);
+          const [newMessage, setNewMessage] = useState('');
+          const scrollRef = useRef(null);
+
+          useEffect(() => {
+            const initChat = async () => {
+              const chatRef = doc(db, 'artifacts', appId, 'public', 'data', 'chats', activeChat.id);
+              try {
+                await setDoc(chatRef, {
+                   participants: [activeChat.inquirerId, activeChat.reporterId],
+                   itemId: activeChat.itemId,
+                   itemTitle: activeChat.itemTitle,
+                   lastUpdated: serverTimestamp(),
+                   startedBy: activeChat.inquirerId
+                }, { merge: true });
+              } catch (err) { console.error(err); }
+            };
+            if (user && activeChat) initChat();
+          }, [activeChat, user]);
+
+          useEffect(() => {
+            if (!activeChat || !user) return;
+            const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'messages'), where('chatId', '==', activeChat.id));
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+              const msgs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+              msgs.sort((a, b) => (a.timestamp?.seconds - b.timestamp?.seconds));
+              setMessages(msgs);
+              setTimeout(() => scrollRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+            });
+            return () => unsubscribe();
+          }, [activeChat, user]);
+
+          const sendMessage = async (e) => {
+            e.preventDefault();
+            if (!newMessage.trim()) return;
+            try {
+              await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'messages'), {
+                chatId: activeChat.id, text: newMessage, senderId: user.uid, senderName: user.displayName || 'User', timestamp: serverTimestamp()
+              });
+              const chatRef = doc(db, 'artifacts', appId, 'public', 'data', 'chats', activeChat.id);
+              await setDoc(chatRef, { lastMessage: newMessage, lastUpdated: serverTimestamp() }, { merge: true });
+              setNewMessage('');
+            } catch (err) { console.error(err); }
+          };
+
+          return (
+            <div className="max-w-4xl mx-auto fade-in-up w-full h-[75vh] flex flex-col">
+               <button onClick={() => setView('inbox')} className="mb-4 flex items-center text-slate-400 hover:text-white transition-colors self-start group">
+                <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center mr-2 group-hover:bg-indigo-600 transition-colors">
+                   <ArrowRight className="w-4 h-4 rotate-180 group-hover:-translate-x-1 transition-transform" />
+                </div>
+                <span className="font-bold text-sm">Back to Inbox</span>
+              </button>
+
+              <div className="liquid-glass rounded-[2.5rem] border-white/10 flex-1 flex flex-col overflow-hidden shadow-2xl">
+                <div className="p-6 bg-black/40 border-b border-white/5 flex justify-between items-center backdrop-blur-md">
+                  <div>
+                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                      <MessageSquare className="w-5 h-5 text-indigo-400" />
+                      {activeChat.itemTitle}
+                    </h2>
+                    <p className="text-xs text-slate-400">Secure Conversation</p>
+                  </div>
+                  <div className="px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-bold flex items-center gap-2 animate-pulse">
+                    <div className="w-2 h-2 rounded-full bg-indigo-400"></div> Live
+                  </div>
+                </div>
+
+                <div className="flex-1 bg-black/20 overflow-y-auto p-6 space-y-4 chat-scroll">
+                  {messages.length === 0 && (
+                    <div className="text-center text-slate-500 mt-10">
+                      <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <MessageSquare className="w-8 h-8 text-slate-600" />
+                      </div>
+                      <p>Start the conversation securely.</p>
+                    </div>
+                  )}
+                  {messages.map(msg => {
+                    const isMe = msg.senderId === user.uid;
+                    return (
+                      <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'} fade-in-up`}>
+                        <div className={`max-w-[70%] p-4 rounded-2xl shadow-lg backdrop-blur-sm ${
+                          isMe 
+                            ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white rounded-br-none' 
+                            : 'bg-white/10 text-slate-200 rounded-bl-none border border-white/5'
+                        }`}>
+                          <p className="text-sm leading-relaxed">{msg.text}</p>
+                          <span className="text-[10px] opacity-60 block mt-2 text-right">
+                            {msg.timestamp ? new Date(msg.timestamp.seconds * 1000).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '...'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div ref={scrollRef}></div>
+                </div>
+
+                <form onSubmit={sendMessage} className="p-4 bg-black/40 border-t border-white/5 flex gap-3 backdrop-blur-md">
+                  <input 
+                    type="text" 
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    placeholder="Type your message..." 
+                    className="flex-1 px-6 py-3 liquid-input hover:border-indigo-500/30 focus:border-indigo-500"
+                  />
+                  <button type="submit" className="p-3 rounded-full bg-indigo-600 text-white hover:bg-indigo-500 transition-all shadow-lg hover:scale-110 active:scale-95 disabled:opacity-50 disabled:hover:scale-100" disabled={!newMessage.trim()}>
+                    <Send className="w-5 h-5" />
+                  </button>
+                </form>
+              </div>
+            </div>
+          );
+        }
+
+        function ItemDetails({ item, setView, startChat }) {
+          if (!item) return null;
+          return (
+            <div className="max-w-6xl mx-auto fade-in-up">
+              <button onClick={() => setView('dashboard')} className="mb-8 flex items-center text-slate-400 hover:text-white transition-colors group">
+                <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center mr-3 group-hover:bg-indigo-600 transition-colors">
+                   <ArrowRight className="w-4 h-4 rotate-180 group-hover:-translate-x-1 transition-transform" />
+                </div>
+                <span className="font-bold">Back to Dashboard</span>
+              </button>
+
+              <div className="liquid-glass rounded-[3.5rem] p-2 border-white/10 shadow-2xl">
+                <div className="bg-black/40 rounded-[3rem] overflow-hidden flex flex-col md:flex-row min-h-[600px] backdrop-blur-sm">
+                   <div className="md:w-1/2 relative group">
+                     <img src={item.image} className="w-full h-full object-cover transition-transform duration-[2s] group-hover:scale-110" alt="" />
+                     <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent"></div>
+                     <div className="absolute bottom-10 left-10 right-10">
+                        <span className={`px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest backdrop-blur-md shadow-lg mb-4 inline-block ${
+                           item.type === 'lost' ? 'bg-red-500 text-white' : 'bg-green-500 text-white'
+                         }`}>{item.type}</span>
+                        <h1 className="text-5xl font-black text-white leading-tight mb-4 drop-shadow-xl">{item.title}</h1>
+                        <div className="flex items-center gap-3">
+                           <div className="w-10 h-10 rounded-full bg-indigo-600/30 flex items-center justify-center backdrop-blur-md border border-indigo-500/30">
+                             <User className="w-5 h-5 text-indigo-200" />
+                           </div>
+                           <div>
+                             <p className="text-slate-400 text-xs uppercase tracking-wide font-bold">Reported By</p>
+                             <p className="text-white font-medium">{item.reporterName || 'Anonymous'}</p>
+                           </div>
+                        </div>
+                     </div>
+                   </div>
+
+                   <div className="md:w-1/2 p-10 md:p-16 flex flex-col justify-between">
+                      <div className="space-y-8">
+                         <div className="flex justify-between items-start border-b border-white/10 pb-8">
+                            <div>
+                               <span className="text-xs font-bold text-slate-500 uppercase tracking-widest block mb-1">Date Reported</span>
+                               <span className="text-xl font-medium text-white flex items-center gap-2">
+                                 <Clock className="w-5 h-5 text-indigo-400" /> {item.date}
+                               </span>
+                            </div>
+                            {item.status === 'Matched' && (
+                               <div className="px-6 py-2 rounded-full bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 font-bold text-sm shadow-[0_0_20px_rgba(99,102,241,0.3)] animate-pulse flex items-center gap-2">
+                                  <Star className="w-4 h-4 fill-indigo-300" /> Match Found
+                               </div>
+                            )}
+                         </div>
+
+                         <div className="grid grid-cols-2 gap-6">
+                            <div className="p-6 rounded-[2rem] bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
+                               <MapPin className="w-6 h-6 text-indigo-400 mb-4" />
+                               <span className="text-xs font-bold text-slate-500 uppercase tracking-widest block mb-1">Location</span>
+                               <span className="text-lg font-bold text-white">{item.location}</span>
+                            </div>
+                            <div className="p-6 rounded-[2rem] bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
+                               <Filter className="w-6 h-6 text-purple-400 mb-4" />
+                               <span className="text-xs font-bold text-slate-500 uppercase tracking-widest block mb-1">Category</span>
+                               <span className="text-lg font-bold text-white">{item.category}</span>
+                            </div>
+                         </div>
+
+                         <div className="bg-white/5 p-6 rounded-[2rem] border border-white/5">
+                            <span className="text-xs font-bold text-slate-500 uppercase tracking-widest block mb-3 flex items-center gap-2">
+                              <FileText className="w-4 h-4" /> Description
+                            </span>
+                            <p className="text-slate-300 leading-relaxed text-lg">{item.description}</p>
+                         </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-4 mt-12">
+                         <button 
+                          onClick={() => startChat(item)}
+                          className="flex-1 py-4 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-500 transition-all shadow-[0_0_20px_rgba(99,102,241,0.3)] hover:shadow-[0_0_30px_rgba(99,102,241,0.5)] flex items-center justify-center gap-2 hover:-translate-y-1"
+                         >
+                           <MessageSquare className="w-5 h-5" /> Contact Reporter
+                         </button>
+                         <button className="px-8 py-4 rounded-full border border-white/20 text-slate-300 hover:text-white hover:bg-white/5 transition-all font-bold hover:border-white/40">
+                           Export PDF
+                         </button>
+                      </div>
+                   </div>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
